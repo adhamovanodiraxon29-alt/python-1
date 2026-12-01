@@ -1,0 +1,22 @@
+mahsulotlar = [
+    ("Non", 3, 4000),
+    ("Sut", 2, 12000),
+    ("Yog‘", 1, 35000),
+]
+
+QQS_FOIZ = 10
+
+
+def chek_chiqar():
+    print("=== DO‘KON CHEKI ===")
+    for nom, soni, narx in mahsulotlar:
+        print(f"{nom:<10} {soni} x {narx} = {soni * narx}")
+    jami = jami_hisobla()
+    qqs = qqs_hisobla(jami)
+    print("--------------------")
+    print(f"Jami: {jami}")
+    print(f"QQS ({QQS_FOIZ}%): {qqs}")
+    print(f"To‘lash kerak: {jami + qqs}")
+
+
+chek_chiqar()

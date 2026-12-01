@@ -1,0 +1,2 @@
+def qqs_hisobla(jami):
+    return jami * QQS_FOIZ / 100

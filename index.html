@@ -1,0 +1,305 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hand Music Studio</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #080812;
+  color: white;
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+}
+
+canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+#video {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  width: 180px;
+  border-radius: 15px;
+  transform: scaleX(-1);
+  opacity: 0.6;
+}
+
+.panel {
+  position: fixed;
+  top: 30px;
+  left: 30px;
+  z-index: 2;
+}
+
+h1 {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
+
+p {
+  color: #aaa;
+  line-height: 1.6;
+}
+
+button {
+  background: #8b5cf6;
+  border: none;
+  color: white;
+  padding: 14px 24px;
+  border-radius: 30px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #a78bfa;
+}
+
+#status {
+  color: #a78bfa;
+  margin-top: 15px;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="canvas"></canvas>
+<video id="video" autoplay playsinline></video>
+
+<div class="panel">
+  <h1>Hand Music Studio</h1>
+  <p>
+    Qo‘lingizni kameraga ko‘rsating.<br>
+    Barmog‘ingiz bilan tovushlarni boshqaring.
+  </p>
+
+  <button id="start">Musiqani boshlash</button>
+  <div id="status">Kamera hali yoqilmagan</div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const video = document.getElementById("video");
+const status = document.getElementById("status");
+const startButton = document.getElementById("start");
+
+let width, height;
+let particles = [];
+let hand = null;
+let audio = null;
+let oscillator = null;
+let gain = null;
+let started = false;
+
+function resize() {
+  width = canvas.width = window.innerWidth;
+  height = canvas.height = window.innerHeight;
+}
+
+window.addEventListener("resize", resize);
+resize();
+
+// Rangli zarralar
+class Particle {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.vx = (Math.random() - 0.5) * 5;
+    this.vy = (Math.random() - 0.5) * 5;
+    this.size = Math.random() * 5 + 2;
+    this.color = `hsl(${Math.random() * 360}, 100%, 65%)`;
+  }
+
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.size *= 0.97;
+  }
+
+  draw() {
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+    ctx.fillStyle = this.color;
+    ctx.shadowBlur = 20;
+    ctx.shadowColor = this.color;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+}
+
+// Qo‘l koordinatasini ekran koordinatasiga aylantirish
+function getPosition(point) {
+  return {
+    x: (1 - point.x) * width,
+    y: point.y * height
+  };
+}
+
+// Qo‘l aniqlanganda ishlaydi
+function onResults(results) {
+  ctx.clearRect(0, 0, width, height);
+
+  if (!results.multiHandLandmarks ||
+      results.multiHandLandmarks.length === 0) {
+    hand = null;
+    status.textContent = "Qo‘lingizni kameraga ko‘rsating";
+    return;
+  }
+
+  const landmarks = results.multiHandLandmarks[0];
+
+  // Ko‘rsatkich barmoq uchi
+  const finger = getPosition(landmarks[8]);
+
+  // Bosh barmoq uchi
+  const thumb = getPosition(landmarks[4]);
+
+  // Barmoqlar orasidagi masofa
+  const distance = Math.hypot(
+    finger.x - thumb.x,
+    finger.y - thumb.y
+  );
+
+  hand = finger;
+
+  status.textContent = "Qo‘l aniqlandi! Harakatlaning";
+
+  // Barmoq harakatiga qarab tovushni o‘zgartirish
+  if (audio && oscillator && gain) {
+    const frequency = 150 + (1 - landmarks[8].y) * 700;
+    oscillator.frequency.setTargetAtTime(
+      frequency,
+      audio.currentTime,
+      0.05
+    );
+
+    const volume = Math.min(distance / 150, 0.2);
+    gain.gain.setTargetAtTime(
+      volume,
+      audio.currentTime,
+      0.05
+    );
+  }
+
+  // Barmoq atrofida zarralar
+  for (let i = 0; i < 3; i++) {
+    particles.push(new Particle(finger.x, finger.y));
+  }
+
+  // Barmoqni ko‘rsatish
+  ctx.beginPath();
+  ctx.arc(finger.x, finger.y, 18, 0, Math.PI * 2);
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Bosh barmoq va ko‘rsatkich barmoq orasidagi chiziq
+  ctx.beginPath();
+  ctx.moveTo(finger.x, finger.y);
+  ctx.lineTo(thumb.x, thumb.y);
+  ctx.strokeStyle = "#a78bfa";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+// Animatsiya
+function animate() {
+  requestAnimationFrame(animate);
+
+  ctx.fillStyle = "rgba(8, 8, 18, 0.15)";
+  ctx.fillRect(0, 0, width, height);
+
+  if (hand) {
+    ctx.beginPath();
+    ctx.arc(hand.x, hand.y, 35, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(139, 92, 246, 0.15)";
+    ctx.fill();
+  }
+
+  particles = particles.filter(p => p.size > 0.5);
+
+  particles.forEach(p => {
+    p.update();
+    p.draw();
+  });
+}
+
+animate();
+
+// Musiqani boshlash
+startButton.addEventListener("click", async () => {
+  if (started) return;
+
+  try {
+    audio = new AudioContext();
+
+    oscillator = audio.createOscillator();
+    gain = audio.createGain();
+
+    oscillator.type = "sine";
+    oscillator.frequency.value = 300;
+    gain.gain.value = 0;
+
+    oscillator.connect(gain);
+    gain.connect(audio.destination);
+
+    oscillator.start();
+
+    await audio.resume();
+
+    const hands = new Hands({
+      locateFile: file =>
+        `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+    });
+
+    hands.setOptions({
+      maxNumHands: 1,
+      modelComplexity: 1,
+      minDetectionConfidence: 0.6,
+      minTrackingConfidence: 0.6
+    });
+
+    hands.onResults(onResults);
+
+    const camera = new Camera(video, {
+      onFrame: async () => {
+        await hands.send({ image: video });
+      },
+      width: 640,
+      height: 480
+    });
+
+    await camera.start();
+
+    started = true;
+    startButton.textContent = "Musiqa ishlayapti";
+    status.textContent = "Qo‘lingizni kameraga ko‘rsating";
+
+  } catch (error) {
+    status.textContent =
+      "Kamera yoki audio ishga tushmadi. Ruxsatlarni tekshiring.";
+    console.error(error);
+  }
+});
+</script>
+
+</body>
+</html>

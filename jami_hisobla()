@@ -1,0 +1,5 @@
+def jami_hisobla():
+    jami = 0
+    for nom, soni, narx in mahsulotlar:
+        jami += soni * narx
+    return jami
